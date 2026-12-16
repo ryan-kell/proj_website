@@ -7,7 +7,7 @@
   <meta name="description" content="Personal website of Ryan, styled like a Linux terminal.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=VT323&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,10 +19,9 @@
       <span class="power-label">PRESS POWER</span>
     </button>
     <div class="osd osd-input" id="osd-input">INPUT 1</div>
-    <div class="osd osd-sound" role="radiogroup" aria-label="Sound">
-      <button type="button" role="radio" data-sound="stereo">STEREO</button>
-      <button type="button" role="radio" data-sound="mono">MONO</button>
-      <button type="button" role="radio" data-sound="mute">MUTE</button>
+    <div class="osd osd-menu" role="radiogroup" aria-label="Channel">
+      <button type="button" role="radio" data-channel="terminal">TERMINAL</button>
+      <button type="button" role="radio" data-channel="site">WEBSITE</button>
     </div>
     <div class="osd osd-hint">
       <span class="hint-keys">◀ ▶ SELECT &nbsp; ENTER OK</span>
@@ -31,10 +30,11 @@
     <button class="intro-skip" id="intro-skip" type="button">skip intro</button>
   </div>
   <div class="crt-overlay" aria-hidden="true"></div>
-  <div class="window">
+  <div class="window" data-channel="terminal">
     <div class="titlebar">
       <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
       <span class="titlebar-text" id="title"></span>
+      <button class="channel-switch" type="button" data-goto="site">website ▶</button>
     </div>
     <main class="terminal" id="terminal">
       <div id="output" aria-live="polite"></div>
@@ -43,6 +43,14 @@
         <input id="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal input">
       </div>
     </main>
+  </div>
+  <div class="window window-site" data-channel="site" hidden>
+    <div class="titlebar">
+      <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+      <span class="titlebar-text" id="site-title"></span>
+      <button class="channel-switch" type="button" data-goto="terminal">terminal ▶</button>
+    </div>
+    <main class="site" id="site" tabindex="-1"></main>
   </div>
   <script src="content.js"></script>
   <script src="sound.js"></script>

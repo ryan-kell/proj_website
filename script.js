@@ -3,6 +3,7 @@ const output = document.getElementById('output');
 const input = document.getElementById('input');
 const promptEl = document.getElementById('prompt');
 const titleEl = document.getElementById('title');
+const siteEl = document.getElementById('site');
 
 const THEMES = ['green', 'amber', 'dracula', 'light'];
 const history = [];
@@ -170,26 +171,15 @@ const commands = {
   neofetch: {
     desc: 'system info',
     run() {
-      const art = [
-        '    .--.    ',
-        '   |o_o |   ',
-        '   |:_/ |   ',
-        '  //   \\ \\  ',
-        ' (|     | ) ',
-        "/'\\_   _/`\\ ",
-        '\\___)=(___/ ',
-      ];
       const info = [
         `<span class="accent">${SITE.user}@${SITE.host}</span>`,
         '-'.repeat(SITE.user.length + SITE.host.length + 1),
         `<span class="accent">Name</span>: ${escapeHtml(SITE.name)}`,
         `<span class="accent">Role</span>: ${escapeHtml(SITE.title)}`,
-        `<span class="accent">Location</span>: ${escapeHtml(SITE.location)}`,
         `<span class="accent">Shell</span>: websh 1.0`,
         `<span class="accent">Uptime</span>: ${Math.floor(performance.now() / 1000)}s`,
       ];
-      const lines = art.map((a, i) => `<span class="accent">${escapeHtml(a)}</span>   ${info[i] ?? ''}`);
-      print(lines.join('\n'));
+      print(`<div class="neofetch"><div class="neofetch-art accent">${escapeHtml(SITE.art)}</div><div>${info.join('\n')}</div></div>`);
     },
   },
 
@@ -202,6 +192,19 @@ const commands = {
       if (!THEMES.includes(name)) return printText(`theme: unknown theme '${name}'`, 'error');
       setTheme(name);
       try { localStorage.setItem('theme', name); } catch {}
+    },
+  },
+
+  site: {
+    desc: 'open the website channel',
+    run() { switchChannel('site'); },
+  },
+
+  projects: {
+    hidden: true,
+    run() {
+      switchChannel('site');
+      scrollSiteTo('projects');
     },
   },
 
@@ -303,8 +306,15 @@ function complete() {
   }
 }
 
+const isTypingKey = (e) => e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace';
+
+// A held key auto-repeats in the input, but a real switch only clicks once.
+input.addEventListener('keyup', (e) => {
+  if (isTypingKey(e)) Sound.release();
+});
+
 input.addEventListener('keydown', (e) => {
-  if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') Sound.click();
+  if (isTypingKey(e) && !e.repeat) Sound.click(e.key === ' ' || e.key === 'Enter' || e.key === 'Backspace');
 
   if (e.key === 'Enter') {
     runCommand(input.value);
@@ -342,6 +352,202 @@ terminal.addEventListener('mouseup', () => {
   if (!window.getSelection().toString()) input.focus();
 });
 
+// ---------- channels ----------
+
+// Each channel is a .window[data-channel] in index.html; the intro menu picks one.
+const windows = [...document.querySelectorAll('.window[data-channel]')];
+const CHANNEL_TITLES = { terminal: 'Terminal', site: 'Home' };
+
+function showChannel(name) {
+  for (const w of windows) w.hidden = w.dataset.channel !== name;
+  document.title = `${SITE.name} — ${CHANNEL_TITLES[name]}`;
+  if (name === 'terminal') input.focus();
+  else siteEl.focus({ preventScroll: true });
+  return windows.find((w) => w.dataset.channel === name);
+}
+
+function switchChannel(name) {
+  Sound.blip(1000);
+  const win = showChannel(name);
+  win.classList.add('tune-in');
+  win.addEventListener('animationend', () => win.classList.remove('tune-in'), { once: true });
+}
+
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-goto]');
+  if (button) switchChannel(button.dataset.goto);
+});
+
+// ---------- website channel ----------
+
+// The whole page is built from SITE in content.js, the same data the terminal uses.
+const SECTIONS = [
+  ['about', 'about'],
+  ['skills', 'skills'],
+  ['projects', 'projects'],
+  ['experience', 'experience'],
+  ['contact', 'contact'],
+];
+
+const extLink = (url, label, cls = '') =>
+  `<a class="${cls}" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(label)}</a>`;
+
+function sectionHead(i, id, title) {
+  return `<header class="section-head">
+      <span class="section-num">0${i + 1}</span>
+      <h2><span class="accent">~/</span>${escapeHtml(title)}</h2>
+      <span class="section-rule"></span>
+    </header>`;
+}
+
+function heroCardHtml() {
+  const str = (v) => `<span class="tok-str">"${escapeHtml(v)}"</span>`;
+  const firstSkills = Object.values(SITE.skills).flat().slice(0, 4);
+  const rows = [
+    ['name', str(SITE.name)],
+    ['role', str(SITE.title)],
+    ['stack', `[${firstSkills.map(str).join(', ')}]`],
+    ['coffee', '<span class="tok-num">true</span>'],
+  ];
+  const body = rows
+    .map(([k, v], i) => `  <span class="tok-key">"${k}"</span>: ${v}${i < rows.length - 1 ? ',' : ''}`)
+    .join('\n');
+  return `<div class="hero-card" aria-hidden="true">
+      <div class="hero-card-bar"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span><span>whoami.json</span></div>
+      <pre><span class="muted">$</span> cat whoami.json\n{\n${body}\n}\n<span class="muted">$</span> <span class="cursor"></span></pre>
+    </div>`;
+}
+
+function renderSite() {
+  const s = SITE;
+  const links = Object.entries(s.links ?? {});
+  const bio = s.about.split(/\n\s*\n/).map((p) => `<p>${linkify(p.replace(/\n/g, ' '))}</p>`).join('');
+
+  const nav = `<nav class="site-nav">
+      <a class="brand" href="#" data-scroll="top"><span class="accent">${escapeHtml(s.user)}</span>@${escapeHtml(s.host)}<span class="muted">:~$</span></a>
+      <div class="nav-links">${SECTIONS.map(([id, label]) => `<a href="#" data-scroll="${id}">${label}</a>`).join('')}</div>
+    </nav>`;
+
+  const hero = `<section class="hero" id="site-top">
+      <div class="hero-text">
+        ${s.status ? `<span class="badge"><span class="pulse"></span>${escapeHtml(s.status)}</span>` : ''}
+        <p class="hero-hello mono"><span class="accent">&gt;</span> hello, world. It's</p>
+        <h1>${escapeHtml(s.name)}<span class="accent">.</span></h1>
+        <p class="hero-role mono">${escapeHtml(s.title)}</p>
+        <p class="hero-tagline">${escapeHtml(s.tagline)}</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#" data-scroll="projects">view my work</a>
+          <a class="btn" href="mailto:${escapeHtml(s.email)}">get in touch</a>
+          ${s.resume ? extLink(s.resume, 'résumé ↗', 'btn') : ''}
+        </div>
+        <div class="hero-links">${links.map(([label, url]) => extLink(url, label + ' ↗')).join('')}</div>
+      </div>
+      ${heroCardHtml()}
+    </section>`;
+
+  const about = `<section class="section" id="site-about">
+      ${sectionHead(0, 'about', 'about')}
+      <div class="about-grid">
+        <div class="about-bio">${bio}</div>
+        <dl class="facts">${Object.entries(s.facts ?? {})
+          .map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>
+      </div>
+    </section>`;
+
+  const skills = `<section class="section" id="site-skills">
+      ${sectionHead(1, 'skills', 'skills')}
+      <div class="skill-grid">${Object.entries(s.skills).map(([group, items]) => `
+        <div class="card skill-group">
+          <h3 class="mono">${escapeHtml(group)}</h3>
+          <ul class="chips">${items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul>
+        </div>`).join('')}
+      </div>
+    </section>`;
+
+  const projects = `<section class="section" id="site-projects">
+      ${sectionHead(2, 'projects', 'projects')}
+      <div class="project-grid">${s.projects.map((p, i) => `
+        <article class="card project">
+          <div class="project-top">
+            <span class="project-index mono">${String(i + 1).padStart(2, '0')}</span>
+            <span class="project-links">
+              ${p.source ? extLink(p.source, 'source ↗') : ''}
+              ${p.live ? extLink(p.live, 'live ↗') : ''}
+            </span>
+          </div>
+          <h3>${escapeHtml(p.name)}</h3>
+          <p>${linkify(p.description)}</p>
+          <ul class="tags">${(p.tags ?? []).map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
+        </article>`).join('')}
+      </div>
+    </section>`;
+
+  const experience = `<section class="section" id="site-experience">
+      ${sectionHead(3, 'experience', 'experience')}
+      <ol class="timeline">${s.experience.map((job) => `
+        <li>
+          <span class="timeline-period mono">${escapeHtml(job.period)}</span>
+          <h3>${escapeHtml(job.role)} <span class="accent">@ ${escapeHtml(job.org)}</span></h3>
+          <p>${linkify(job.summary)}</p>
+        </li>`).join('')}
+      </ol>
+    </section>`;
+
+  const contact = `<section class="section contact" id="site-contact">
+      ${sectionHead(4, 'contact', 'contact')}
+      <div class="card contact-card">
+        <p class="mono muted">$ echo "let's build something"</p>
+        <h3>Have a project or role in mind?</h3>
+        <p>My inbox is always open — whether it's a question, an opportunity, or just to say hi.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="mailto:${escapeHtml(s.email)}">${escapeHtml(s.email)}</a>
+          ${links.map(([label, url]) => extLink(url, label + ' ↗', 'btn')).join('')}
+        </div>
+      </div>
+    </section>`;
+
+  const footer = `<footer class="site-footer mono">
+      <span>© ${new Date().getFullYear()} ${escapeHtml(s.name)}</span>
+      <span>built with plain html/css/js · <button class="link-btn" type="button" data-goto="terminal">open the terminal ▶</button></span>
+    </footer>`;
+
+  siteEl.innerHTML = nav + `<div class="site-inner">${hero}${about}${skills}${projects}${experience}${contact}</div>` + footer;
+  document.getElementById('site-title').textContent = `${s.user}@${s.host}: ~/www/index.html`;
+
+  // Smooth in-page navigation without touching the URL hash.
+  siteEl.addEventListener('click', (e) => {
+    const link = e.target.closest('[data-scroll]');
+    if (!link) return;
+    e.preventDefault();
+    scrollSiteTo(link.dataset.scroll);
+  });
+
+  // Highlight the nav link of the section on screen, and fade sections in as they appear.
+  const navLinks = [...siteEl.querySelectorAll('.nav-links [data-scroll]')];
+  const spy = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const id = entry.target.id.replace('site-', '');
+      navLinks.forEach((a) => a.classList.toggle('active', a.dataset.scroll === id));
+    }
+  }, { root: siteEl, rootMargin: '-45% 0px -50% 0px' });
+  const reveal = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in');
+        reveal.unobserve(entry.target);
+      }
+    }
+  }, { root: siteEl, threshold: 0.12 });
+  siteEl.querySelectorAll('.section').forEach((sec) => { spy.observe(sec); reveal.observe(sec); });
+}
+
+function scrollSiteTo(id) {
+  const target = id === 'top' ? null : document.getElementById('site-' + id);
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  siteEl.scrollTo({ top: target ? target.offsetTop - 64 : 0, behavior: smooth ? 'smooth' : 'auto' });
+}
+
 // ---------- boot ----------
 
 function setTheme(name) {
@@ -357,12 +563,12 @@ try {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Phases: off → warming → menu → switching. Each step adds a class to #crt-intro
-// that drives the CSS animations.
+// that drives the CSS animations. The menu choice decides which channel tunes in.
 function playIntro() {
   const intro = document.getElementById('crt-intro');
   const osdInput = document.getElementById('osd-input');
-  const osdSound = intro.querySelector('.osd-sound');
-  const options = [...osdSound.querySelectorAll('[data-sound]')];
+  const osdMenu = intro.querySelector('.osd-menu');
+  const options = [...osdMenu.querySelectorAll('[data-channel]')];
   const canvas = document.getElementById('crt-noise');
   const ctx = canvas.getContext('2d');
   const beamCtx = document.getElementById('crt-beam-noise').getContext('2d');
@@ -370,6 +576,7 @@ function playIntro() {
   let frame;
   let phase = 'off';
   let selected = 0;
+  let channel = 'terminal';
 
   const drawNoise = () => {
     const px = image.data;
@@ -393,11 +600,9 @@ function playIntro() {
   const finish = () => {
     if (!intro.isConnected) return;
     cancelAnimationFrame(frame);
-    Sound.stopHiss();
     intro.remove();
     window.removeEventListener('keydown', onKey, true);
-    document.querySelector('.window').classList.remove('tune-in');
-    input.focus();
+    showChannel(channel).classList.remove('tune-in');
   };
 
   const powerOn = async () => {
@@ -405,32 +610,28 @@ function playIntro() {
     intro.classList.add('on');
     Sound.powerOn();
     drawNoise();
-    await wait(2500);
-    if (intro.isConnected) Sound.setHiss(0.02, 2);
   };
 
   const confirm = async () => {
     phase = 'switching';
-    Sound.setMode(options[selected].dataset.sound);
+    channel = options[selected].dataset.channel;
     Sound.blip(1400);
     intro.classList.add('chosen');
 
     await wait(500);
     if (!intro.isConnected) return;
     intro.classList.add('confirmed');
-    osdInput.textContent = 'INPUT 2';
+    osdInput.textContent = `INPUT ${selected + 2}`;
     Sound.blip(1000);
 
     await wait(1000);
     if (!intro.isConnected) return;
     intro.classList.add('switching');
-    Sound.setHiss(0.08, 0.25);
 
     await wait(600);
     if (!intro.isConnected) return;
     intro.classList.add('tuned');
-    document.querySelector('.window').classList.add('tune-in');
-    Sound.stopHiss(1.5);
+    showChannel(channel).classList.add('tune-in');
 
     await wait(800);
     finish();
@@ -454,14 +655,14 @@ function playIntro() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
 
   select(0);
-  osdSound.addEventListener('animationend', (e) => {
+  osdMenu.addEventListener('animationend', (e) => {
     if (e.animationName === 'osd-in' && phase === 'warming') {
       phase = 'menu';
       intro.classList.add('menu');
     }
   });
   intro.addEventListener('click', (e) => {
-    const option = e.target.closest('[data-sound]');
+    const option = e.target.closest('[data-channel]');
     if (e.target.closest('#intro-skip')) finish();
     else if (phase === 'off') powerOn();
     else if (phase === 'menu' && option) {
@@ -472,8 +673,8 @@ function playIntro() {
   window.addEventListener('keydown', onKey, true);
 }
 
+renderSite();
 playIntro();
-document.title = `${SITE.name} — Terminal`;
 renderPrompt();
 print(`Welcome to <span class="accent">${escapeHtml(SITE.name)}</span>'s corner of the internet.`);
 print(`Type ${cmdLink('help')} to see available commands, or try ${cmdLink('ls')}, ${cmdLink('cat about.txt')}, ${cmdLink('neofetch')}.\n`);

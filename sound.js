@@ -4,10 +4,10 @@
 
 const Sound = (() => {
   const MODES = ['stereo', 'mono', 'mute'];
-  let ctx, master, noiseBuffer, hiss;
+  let ctx, master, noiseBuffer;
 
-  // null until the visitor picks a mode; the intro still plays sound before then.
-  let mode = null;
+  // Stereo unless the visitor picked something else with the `sound` command.
+  let mode = 'stereo';
   try {
     const saved = localStorage.getItem('sound');
     if (MODES.includes(saved)) mode = saved;
@@ -90,45 +90,6 @@ const Sound = (() => {
     hum.stop(t + 2.1);
   }
 
-  // Static hiss: two independent noise channels panned apart so it sounds wide in stereo.
-  // Band-limited so it reads as TV static rather than a harsh high-frequency hiss.
-  function setHiss(level, seconds) {
-    if (!ctx) return;
-    if (!hiss) {
-      hiss = [-0.6, 0.6].map((pan) => {
-        const { src, filter } = noiseSource('lowpass', 3500);
-        const highpass = ctx.createBiquadFilter();
-        highpass.type = 'highpass';
-        highpass.frequency.value = 300;
-        filter.connect(highpass);
-        src.loop = true;
-        const gain = route(highpass, pan);
-        gain.value = 0;
-        src.start(0, Math.random() * 2);
-        return { src, gain };
-      });
-    }
-    const t = ctx.currentTime;
-    for (const { gain } of hiss) {
-      gain.cancelScheduledValues(t);
-      gain.setValueAtTime(gain.value, t);
-      gain.linearRampToValueAtTime(level, t + seconds);
-    }
-  }
-
-  // Exponential decay sounds like a natural fade; it is effectively silent after `seconds`.
-  function stopHiss(seconds = 0.3) {
-    if (!hiss) return;
-    const t = ctx.currentTime;
-    for (const { src, gain } of hiss) {
-      gain.cancelScheduledValues(t);
-      gain.setValueAtTime(gain.value, t);
-      gain.setTargetAtTime(0, t, seconds / 5);
-      src.stop(t + seconds);
-    }
-    hiss = null;
-  }
-
   function blip(freq = 1000) {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -142,26 +103,60 @@ const Sound = (() => {
     osc.stop(t + 0.1);
   }
 
-  // Keyboard click for the terminal; panned randomly in stereo.
-  function click() {
+  // Short filtered noise burst with a fast exponential decay.
+  function tick(t, type, freq, q, level, decay, pan) {
+    const { src, filter } = noiseSource(type, freq);
+    filter.Q.value = q;
+    const gain = route(filter, pan);
+    gain.setValueAtTime(level, t);
+    gain.exponentialRampToValueAtTime(0.001, t + decay);
+    src.start(t, Math.random() * 1.9, decay + 0.01);
+  }
+
+  // Short sine "ping" for the resonance of the switch housing or keycap.
+  function ping(t, freq, level, decay, pan) {
+    const osc = ctx.createOscillator();
+    osc.frequency.value = freq;
+    const gain = route(osc, pan);
+    gain.setValueAtTime(level, t);
+    gain.exponentialRampToValueAtTime(0.001, t + decay);
+    osc.start(t);
+    osc.stop(t + decay + 0.01);
+  }
+
+  // Clicky mechanical switch: a sharp click as the switch actuates, then the keycap
+  // bottoming out a few milliseconds later. Big keys (space, enter, backspace) are
+  // deeper, like a stabilized keycap. Every press is slightly varied so typing
+  // doesn't sound like a loop, and panned randomly in stereo.
+  function click(big = false) {
     if (mode !== 'stereo' && mode !== 'mono') return;
     init();
     const t = ctx.currentTime;
-    const { src, filter } = noiseSource('bandpass', 2500 + Math.random() * 1500);
-    const gain = route(filter, mode === 'stereo' ? Math.random() * 0.8 - 0.4 : 0);
-    gain.setValueAtTime(0.25, t);
-    gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-    src.start(t, Math.random() * 1.9, 0.04);
+    const vary = () => 0.85 + Math.random() * 0.3;
+    const pan = mode === 'stereo' ? Math.random() * 0.8 - 0.4 : 0;
+
+    tick(t, 'bandpass', 4200 * vary(), 1.5, 0.5, 0.012, pan);
+    ping(t, 3800 * vary(), 0.06, 0.02, pan);
+
+    const bottom = t + 0.012 + Math.random() * 0.01;
+    tick(bottom, 'lowpass', (big ? 700 : 1400) * vary(), 1, big ? 0.6 : 0.4, big ? 0.06 : 0.035, pan);
+    ping(bottom, (big ? 140 : 260) * vary(), big ? 0.25 : 0.15, big ? 0.07 : 0.04, pan);
+  }
+
+  // Quieter, higher click as the key springs back up.
+  function release() {
+    if (!ctx || (mode !== 'stereo' && mode !== 'mono')) return;
+    const pan = mode === 'stereo' ? Math.random() * 0.6 - 0.3 : 0;
+    tick(ctx.currentTime, 'bandpass', 5000 + Math.random() * 1000, 2, 0.12, 0.01, pan);
   }
 
   return {
     MODES,
     powerOn,
-    setHiss,
-    stopHiss,
     blip,
     click,
+    release,
     setMode,
-    getMode: () => mode ?? 'mute',
+    getMode: () => mode,
   };
 })();
