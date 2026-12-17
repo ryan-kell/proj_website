@@ -20,8 +20,8 @@
     </button>
     <div class="osd osd-input" id="osd-input">INPUT 1</div>
     <div class="osd osd-menu" role="radiogroup" aria-label="Channel">
-      <button type="button" role="radio" data-channel="terminal">TERMINAL</button>
       <button type="button" role="radio" data-channel="site">WEBSITE</button>
+      <button type="button" role="radio" data-channel="terminal">TERMINAL</button>
     </div>
     <div class="osd osd-hint">
       <span class="hint-keys">◀ ▶ SELECT &nbsp; ENTER OK</span>
@@ -30,7 +30,7 @@
     <button class="intro-skip" id="intro-skip" type="button">skip intro</button>
   </div>
   <div class="crt-overlay" aria-hidden="true"></div>
-  <div class="window" data-channel="terminal">
+  <div class="window" data-channel="terminal" hidden>
     <div class="titlebar">
       <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
       <span class="titlebar-text" id="title"></span>
@@ -44,7 +44,7 @@
       </div>
     </main>
   </div>
-  <div class="window window-site" data-channel="site" hidden>
+  <div class="window window-site" data-channel="site">
     <div class="titlebar">
       <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
       <span class="titlebar-text" id="site-title"></span>

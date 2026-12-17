@@ -496,9 +496,9 @@ function renderSite() {
   const contact = `<section class="section contact" id="site-contact">
       ${sectionHead(4, 'contact', 'contact')}
       <div class="card contact-card">
-        <p class="mono muted">$ echo "let's build something"</p>
-        <h3>Have a project or role in mind?</h3>
-        <p>My inbox is always open — whether it's a question, an opportunity, or just to say hi.</p>
+        <p class="mono muted contact-cmd">$ sudo apt install excellent-employee<br><span class="accent">excellent-employee is already the newest version (${escapeHtml(s.user)}).</span></p>
+        <h3>You're in luck.</h3>
+        <p>I am currently looking for work. Feel free to contact me in the following ways:</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="mailto:${escapeHtml(s.email)}">${escapeHtml(s.email)}</a>
           ${links.map(([label, url]) => extLink(url, label + ' ↗', 'btn')).join('')}
@@ -576,7 +576,7 @@ function playIntro() {
   let frame;
   let phase = 'off';
   let selected = 0;
-  let channel = 'terminal';
+  let channel = 'site';
 
   const drawNoise = () => {
     const px = image.data;
@@ -678,4 +678,3 @@ playIntro();
 renderPrompt();
 print(`Welcome to <span class="accent">${escapeHtml(SITE.name)}</span>'s corner of the internet.`);
 print(`Type ${cmdLink('help')} to see available commands, or try ${cmdLink('ls')}, ${cmdLink('cat about.txt')}, ${cmdLink('neofetch')}.\n`);
-input.focus();
