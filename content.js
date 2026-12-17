@@ -5,6 +5,7 @@
 
 const SITE = {
   user: 'ryan',
+  visitor: 'guest', // who the terminal logs visitors in as
   host: 'portfolio',
   name: 'Ryan',
   title: 'Aspiring Cybersecurity Analyst',

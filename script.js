@@ -39,17 +39,19 @@ function cmdLink(cmd, label = cmd) {
   return `<a href="#" data-cmd="${escapeHtml(cmd)}">${escapeHtml(label)}</a>`;
 }
 
+// Visitors are logged in as a guest, looking around the owner's home directory,
+// so the path is shown in full rather than as ~.
 function cwdString() {
-  return '~' + cwd.map((s) => '/' + s).join('');
+  return `/home/${SITE.user}` + cwd.map((s) => '/' + s).join('');
 }
 
 function promptHtml() {
-  return `<span class="user">${SITE.user}@${SITE.host}</span>:<span class="path">${escapeHtml(cwdString())}</span>$ `;
+  return `<span class="user">${SITE.visitor}@${SITE.host}</span>:<span class="path">${escapeHtml(cwdString())}</span>$ `;
 }
 
 function renderPrompt() {
   promptEl.innerHTML = promptHtml();
-  titleEl.textContent = `${SITE.user}@${SITE.host}: ${cwdString()}`;
+  titleEl.textContent = `${SITE.visitor}@${SITE.host}: ${cwdString()}`;
 }
 
 function scrollToBottom() {
@@ -71,7 +73,8 @@ function resolve(path = '') {
 function getNode(segs) {
   let node = SITE.files;
   for (const seg of segs) {
-    if (typeof node !== 'object' || !(seg in node)) return undefined;
+    // Only names the site defined count: inherited ones like `constructor` or `__proto__` are not files.
+    if (typeof node !== 'object' || !Object.hasOwn(node, seg)) return undefined;
     node = node[seg];
   }
   return node;
@@ -160,12 +163,15 @@ const commands = {
 
   pwd: {
     desc: 'print working directory',
-    run() { printText(`/home/${SITE.user}` + cwd.map((s) => '/' + s).join('')); },
+    run() { printText(cwdString()); },
   },
 
   whoami: {
-    desc: 'who is this?',
-    run() { printText(`${SITE.name} — ${SITE.title}`); },
+    desc: 'who am I logged in as?',
+    run() {
+      printText(SITE.visitor);
+      print(`<span class="muted">You're a guest in ${escapeHtml(SITE.name)}'s home directory (${escapeHtml(SITE.title)}). Try ${cmdLink('cat about.txt')}.</span>`);
+    },
   },
 
   neofetch: {
@@ -241,7 +247,7 @@ const commands = {
 
   sudo: {
     hidden: true,
-    run() { printText(`${SITE.user} is not in the sudoers file. This incident will be reported.`, 'error'); },
+    run() { printText(`${SITE.visitor} is not in the sudoers file. This incident will be reported.`, 'error'); },
   },
 
   exit: {
@@ -258,9 +264,17 @@ function runCommand(line) {
   if (trimmed) {
     history.push(trimmed);
     const [name, ...args] = trimmed.split(/\s+/);
-    const cmd = commands[name];
-    if (cmd) cmd.run(args);
-    else printText(`${name}: command not found. Type 'help' for a list of commands.`, 'error');
+    const cmd = Object.hasOwn(commands, name) ? commands[name] : undefined;
+    if (!cmd) printText(`${name}: command not found. Type 'help' for a list of commands.`, 'error');
+    else {
+      // A failing command prints an error instead of leaving the terminal stuck mid-line.
+      try {
+        cmd.run(args);
+      } catch (err) {
+        printText(`${name}: ${err.message}`, 'error');
+        console.error(err);
+      }
+    }
   }
   historyIndex = history.length;
   renderPrompt();
