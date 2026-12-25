@@ -39,6 +39,10 @@ the first design to a working, tested system.`,
     'Off the clock': 'Listening to music and getting outside any way I can: hiking, running, biking',
   },
 
+  // Shown in the whoami.json card at the top of the website.
+  stack: ['Linux', 'Metasploit', 'Docker', 'OWASP ZAP'],
+  currentAlbum: 'Quebec - Ween',
+
   skills: {
     'Security & Tools': ['OWASP ZAP', 'Metasploit', 'Docker', 'Microsoft Office Suite'],
     Languages: ['Python', 'Java', 'Swift'],
@@ -83,10 +87,21 @@ the first design to a working, tested system.`,
       summary: 'Coursework in AI Agents and Cybersecurity, Cybersecurity, Networking, Databases & Data Modeling, Object-Oriented Programming, Client-Side Development and Research Methods.',
     },
     {
+      role: 'Associate',
+      org: 'In-N-Out',
+      period: 'January 2021 — January 2024',
+      summary: 'Managed and trained associates on the fry team, ensuring quality standards were met. Collaborated and communicated with other associates to improve efficiency and order accuracy. Provided excellent customer service resulting in repeat customers.',
+    },
+    {
       role: 'Personal Automotive Work',
       org: 'Automotive Projects',
       period: '2022 — 2024',
       summary: "It may not be important to you, but it is to me! I bought my first car in 2022 after saving up my money working at In-N-Out. It is a 1997 BMW Z3. If you know anything about cars you'll know that old BMWs are super reliable......NOT. Throughout owning this awesome car I have dealt with a plethora of problems including dead O2 sensors, leaky valve cover gaskets and broken strut mounts that I have diagnosed and fixed with the help of my dad. Speaking of struts, I also did a complete suspension overhaul (including struts, shocks, sway bar, sway bar end links, control arms + bushings).",
+      // Optional thumbnails; clicking one opens it in a draggable window.
+      photos: [
+        { file: 'z3-sunset.jpg', width: 1200, height: 1600, alt: 'Red BMW Z3 with the top down, parked on a hillside at sunset' },
+        { file: 'z3-roadside.jpg', width: 1600, height: 1200, alt: 'Red BMW Z3 on the roadside with its door and trunk open while someone works under the dashboard and two friends look on' },
+      ],
     },
   ],
 

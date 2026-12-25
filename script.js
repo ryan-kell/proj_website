@@ -381,6 +381,7 @@ function showChannel(name) {
 }
 
 function switchChannel(name) {
+  closePhotos();
   Sound.blip(1000);
   const win = showChannel(name);
   win.classList.add('tune-in');
@@ -416,12 +417,11 @@ function sectionHead(i, id, title) {
 
 function heroCardHtml() {
   const str = (v) => `<span class="tok-str">"${escapeHtml(v)}"</span>`;
-  const firstSkills = Object.values(SITE.skills).flat().slice(0, 4);
   const rows = [
     ['name', str(SITE.name)],
     ['role', str(SITE.title)],
-    ['stack', `[${firstSkills.map(str).join(', ')}]`],
-    ['coffee', '<span class="tok-num">true</span>'],
+    ['stack', `[${SITE.stack.map(str).join(', ')}]`],
+    ['current_album', str(SITE.currentAlbum)],
   ];
   const body = rows
     .map(([k, v], i) => `  <span class="tok-key">"${k}"</span>: ${v}${i < rows.length - 1 ? ',' : ''}`)
@@ -429,6 +429,17 @@ function heroCardHtml() {
   return `<div class="hero-card" aria-hidden="true">
       <div class="hero-card-bar"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span><span>whoami.json</span></div>
       <pre><span class="muted">$</span> cat whoami.json\n{\n${body}\n}\n<span class="muted">$</span> <span class="cursor"></span></pre>
+    </div>`;
+}
+
+// Photos live in photos/, each with a small `-thumb` copy: car.jpg and car-thumb.jpg.
+function photoThumbsHtml(photos = []) {
+  if (!photos.length) return '';
+  return `<div class="photo-thumbs">${photos.map((p) => `
+      <button type="button" class="photo-thumb" data-photo="${escapeHtml(p.file)}" aria-label="Open photo: ${escapeHtml(p.alt)}">
+        <img src="photos/${escapeHtml(p.file.replace(/(\.\w+)$/, '-thumb$1'))}" alt="" loading="lazy">
+        <span class="mono">${escapeHtml(p.file)}</span>
+      </button>`).join('')}
     </div>`;
 }
 
@@ -503,6 +514,7 @@ function renderSite() {
           <span class="timeline-period mono">${escapeHtml(job.period)}</span>
           <h3>${escapeHtml(job.role)} <span class="accent">@ ${escapeHtml(job.org)}</span></h3>
           <p>${linkify(job.summary)}</p>
+          ${photoThumbsHtml(job.photos)}
         </li>`).join('')}
       </ol>
     </section>`;
@@ -561,6 +573,97 @@ function scrollSiteTo(id) {
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   siteEl.scrollTo({ top: target ? target.offsetTop - 64 : 0, behavior: smooth ? 'smooth' : 'auto' });
 }
+
+// ---------- photo windows ----------
+
+const photoWindows = new Map(); // file name → { el, opener }
+let topPhotoZ = 20; // stays below the CRT intro (100) and scanlines (200)
+
+function closePhoto(file) {
+  const win = photoWindows.get(file);
+  if (!win) return;
+  photoWindows.delete(file);
+  win.el.remove();
+  win.opener.focus({ preventScroll: true });
+}
+
+function closePhotos() {
+  for (const file of [...photoWindows.keys()]) closePhoto(file);
+}
+
+// Keep the title bar reachable: never above the screen, always partly on it.
+function movePhoto(el, left, top) {
+  const grip = 100;
+  el.style.left = `${Math.min(Math.max(left, grip - el.offsetWidth), innerWidth - grip)}px`;
+  el.style.top = `${Math.min(Math.max(top, 0), innerHeight - 40)}px`;
+}
+
+function openPhoto(photo, opener) {
+  const existing = photoWindows.get(photo.file);
+  if (existing) {
+    existing.el.classList.remove('rolled');
+    existing.el.style.zIndex = ++topPhotoZ;
+    existing.el.focus();
+    return;
+  }
+
+  const el = document.createElement('div');
+  el.className = 'photo-window';
+  el.tabIndex = -1;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', photo.alt);
+  el.innerHTML = `<div class="titlebar">
+      <button type="button" class="dot red" data-act="close" aria-label="Close" title="Close"></button>
+      <button type="button" class="dot yellow" data-act="roll" aria-label="Minimize" title="Minimize"></button>
+      <button type="button" class="dot green" data-act="max" aria-label="Maximize" title="Maximize"></button>
+      <span class="titlebar-text">~/photos/${escapeHtml(photo.file)}</span>
+    </div>
+    <img src="photos/${escapeHtml(photo.file)}" alt="${escapeHtml(photo.alt)}" width="${Number(photo.width)}" height="${Number(photo.height)}" draggable="false">`;
+
+  // Fit the photo's shape on screen, stepping each new window down and right.
+  const width = Math.min(innerWidth * 0.9, 760, innerHeight * 0.75 * (photo.width / photo.height));
+  const height = width * (photo.height / photo.width) + 40;
+  const step = photoWindows.size * 32;
+  el.style.width = `${width}px`;
+  el.style.zIndex = ++topPhotoZ;
+  document.body.append(el);
+  movePhoto(el, (innerWidth - width) / 2 + step, (innerHeight - height) / 2 + step);
+  photoWindows.set(photo.file, { el, opener });
+  el.focus();
+
+  el.addEventListener('pointerdown', () => { el.style.zIndex = ++topPhotoZ; });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePhoto(photo.file); });
+  el.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'close') closePhoto(photo.file);
+    else if (act === 'roll') { el.classList.remove('max'); el.classList.toggle('rolled'); }
+    else if (act === 'max') { el.classList.remove('rolled'); el.classList.toggle('max'); }
+  });
+
+  // Drag by the title bar, with mouse or touch.
+  const bar = el.querySelector('.titlebar');
+  let grab = null;
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('[data-act]') || el.classList.contains('max')) return;
+    grab = { x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop };
+    bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove', (e) => {
+    if (grab) movePhoto(el, e.clientX - grab.x, e.clientY - grab.y);
+  });
+  bar.addEventListener('lostpointercapture', () => { grab = null; });
+}
+
+siteEl.addEventListener('click', (e) => {
+  const thumb = e.target.closest('[data-photo]');
+  if (!thumb) return;
+  const photo = SITE.experience.flatMap((job) => job.photos ?? []).find((p) => p.file === thumb.dataset.photo);
+  if (photo) openPhoto(photo, thumb);
+});
+
+window.addEventListener('resize', () => {
+  for (const { el } of photoWindows.values()) movePhoto(el, parseFloat(el.style.left), parseFloat(el.style.top));
+});
 
 // ---------- boot ----------
 
